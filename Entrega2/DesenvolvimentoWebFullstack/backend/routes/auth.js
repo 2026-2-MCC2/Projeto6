@@ -4,6 +4,11 @@ const jwt = require('jsonwebtoken');
 const usuarios = require('../repositorios/usuarios');
 const { ehDuplicado } = require('../repositorios/transacao');
 const { autenticar } = require('../middleware/auth');
+const { limiteLogin, registrarFalha, limparFalhas } = require('../middleware/limiteLogin');
+const { salvarFotoPerfil } = require('../lib/storage');
+const { enviarCodigoRedefinicao } = require('../lib/mailer');
+const { validarCredencialGoogle } = require('../lib/google');
+const { gerarCodigo, hashCodigo, codigoConfere, codigoExpirado } = require('../lib/recovery');
 
 const router = express.Router();
 // conta de adm nao sai por cadastro aberto, so pelo seed ou direto no banco
@@ -21,6 +26,10 @@ function gerarToken(usuario) {
     process.env.JWT_SECRET,
     { expiresIn: '7d' },
   );
+}
+
+async function usuarioGoogle(credential) {
+  return validarCredencialGoogle(credential, process.env.GOOGLE_CLIENT_ID);
 }
 
 router.post('/cadastro', async (req, res) => {
@@ -52,6 +61,7 @@ router.post('/cadastro', async (req, res) => {
       id_usuario: id,
       nome,
       email,
+      foto_perfil: null,
       tipo: tipo || 'comprador',
     };
     return res.status(201).json({ usuario, token: gerarToken(usuario) });
@@ -64,7 +74,7 @@ router.post('/cadastro', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', limiteLogin, async (req, res) => {
   const { senha } = req.body;
   const email = normalizarEmail(req.body.email);
   if (!email || !senha) {
@@ -74,12 +84,78 @@ router.post('/login', async (req, res) => {
   const usuario = await usuarios.buscarParaLogin(email);
 
   // mesma resposta pros dois casos, pra nao dizer se o email existe ou nao
-  if (!usuario || !(await bcrypt.compare(senha, usuario.senha_hash))) {
+  if (!usuario || !usuario.senha_hash || !(await bcrypt.compare(senha, usuario.senha_hash))) {
+    registrarFalha(req);
     return res.status(401).json({ erro: 'email ou senha incorretos' });
   }
 
+  limparFalhas(req);
   delete usuario.senha_hash;
   return res.json({ usuario, token: gerarToken(usuario) });
+});
+
+router.post('/google', async (req, res) => {
+  const pessoa = await usuarioGoogle(String(req.body.credential || ''));
+  if (!pessoa) return res.status(401).json({ erro: 'nao foi possivel validar a conta Google' });
+
+  let usuario = await usuarios.buscarParaLogin(pessoa.email);
+  if (!usuario) {
+    const tipo = TIPOS.includes(req.body.tipo) ? req.body.tipo : 'comprador';
+    const id = await usuarios.criar({
+      nome: pessoa.nome,
+      email: pessoa.email,
+      cpf: null,
+      senhaHash: null,
+      telefone: null,
+      tipo,
+    });
+    usuario = { id_usuario: id, nome: pessoa.nome, email: pessoa.email, foto_perfil: null, tipo };
+  } else {
+    delete usuario.senha_hash;
+  }
+  return res.json({ usuario, token: gerarToken(usuario) });
+});
+
+router.post('/recuperar', async (req, res) => {
+  const email = normalizarEmail(req.body.email);
+  if (!email) return res.status(400).json({ erro: 'informe um e-mail valido' });
+
+  const usuario = await usuarios.buscarParaLogin(email);
+  if (usuario) {
+    const codigo = gerarCodigo();
+    await usuarios.criarCodigoRedefinicao({
+      idUsuario: usuario.id_usuario,
+      codigoHash: hashCodigo(codigo, process.env.JWT_SECRET),
+      expiraEm: new Date(Date.now() + 15 * 60 * 1000),
+    });
+    await enviarCodigoRedefinicao(email, codigo);
+  }
+  return res.json({ mensagem: 'Se o e-mail estiver cadastrado, enviaremos um codigo para ele.' });
+});
+
+router.post('/recuperar/redefinir', async (req, res) => {
+  const email = normalizarEmail(req.body.email);
+  const codigo = String(req.body.codigo || '').trim();
+  const novaSenha = String(req.body.novaSenha || '');
+  if (!email || !/^\d{6}$/.test(codigo) || novaSenha.length < 6) {
+    return res.status(400).json({ erro: 'e-mail, codigo de 6 digitos e senha com 6 caracteres sao obrigatorios' });
+  }
+
+  const registro = await usuarios.buscarCodigoRedefinicao(email);
+  const codigoValido = codigoConfere(codigo, registro?.codigo_hash, process.env.JWT_SECRET);
+  if (
+    !registro ||
+    registro.tentativas >= 5 ||
+    codigoExpirado(registro.expira_em) ||
+    !codigoValido
+  ) {
+    if (registro && registro.tentativas < 5) await usuarios.aumentarTentativasCodigo(registro.id_codigo);
+    return res.status(400).json({ erro: 'codigo invalido ou expirado' });
+  }
+
+  await usuarios.atualizarSenha(registro.id_usuario, await bcrypt.hash(novaSenha, 10));
+  await usuarios.marcarCodigoUsado(registro.id_codigo);
+  return res.json({ mensagem: 'senha redefinida com sucesso' });
 });
 
 router.get('/eu', autenticar, async (req, res) => {
@@ -87,6 +163,30 @@ router.get('/eu', autenticar, async (req, res) => {
   if (!usuario) {
     return res.status(404).json({ erro: 'usuario nao encontrado' });
   }
+  return res.json(usuario);
+});
+
+router.put('/perfil', autenticar, async (req, res) => {
+  const nome = String(req.body.nome || '').trim();
+  const telefone = String(req.body.telefone || '').trim();
+  const fotoRecebida = req.body.foto_perfil === null ? null : String(req.body.foto_perfil || '');
+
+  if (!nome) return res.status(400).json({ erro: 'nome e obrigatorio' });
+  if (nome.length > 120) return res.status(400).json({ erro: 'nome muito longo' });
+  if (telefone.length > 20) return res.status(400).json({ erro: 'telefone muito longo' });
+  let fotoPerfil = fotoRecebida;
+  if (fotoRecebida?.startsWith('data:')) {
+    try {
+      fotoPerfil = await salvarFotoPerfil(req.usuario.id, fotoRecebida);
+    } catch (e) {
+      return res.status(e.status || 500).json({ erro: e.message });
+    }
+  } else if (fotoRecebida && !fotoRecebida.startsWith(`${process.env.SUPABASE_URL || ''}/storage/`)) {
+    return res.status(400).json({ erro: 'foto invalida' });
+  }
+
+  await usuarios.atualizarPerfil(req.usuario.id, { nome, telefone, fotoPerfil });
+  const usuario = await usuarios.buscarPerfil(req.usuario.id);
   return res.json(usuario);
 });
 

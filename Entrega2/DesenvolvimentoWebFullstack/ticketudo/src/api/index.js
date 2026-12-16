@@ -3,7 +3,11 @@ import { get, post, put, del } from './client'
 export const auth = {
   cadastro: (dados) => post('/auth/cadastro', dados),
   login: (email, senha) => post('/auth/login', { email, senha }),
+  google: (credential, tipo) => post('/auth/google', { credential, tipo }),
+  solicitarRedefinicao: (email) => post('/auth/recuperar', { email }),
+  redefinirSenha: (email, codigo, novaSenha) => post('/auth/recuperar/redefinir', { email, codigo, novaSenha }),
   eu: () => get('/auth/eu'),
+  atualizarPerfil: (dados) => put('/auth/perfil', dados),
 }
 
 export const catalogo = {
@@ -90,6 +94,8 @@ export const pedidos = {
 
 export const chats = {
   lista: () => get('/chats'),
+  excluir: (id) => del(`/chats/${id}`),
+  fixar: (id, fixada) => put(`/chats/${id}/fixada`, { fixada }),
   naoLidas: () => get('/chats/nao-lidas'),
   contatos: (busca = '') => get(`/chats/contatos?busca=${encodeURIComponent(busca)}`),
   // abre (ou reaproveita) a conversa direta: { id_usuario, mensagem?, assunto? }
@@ -97,6 +103,7 @@ export const chats = {
   // cabecalho + mensagens; com "depois", so as mensagens novas
   conversa: (id, depois = 0) => get(`/chats/${id}?depois=${depois}`),
   enviar: (id, texto) => post(`/chats/${id}/mensagens`, { texto }),
+  excluirMensagem: (idChat, idMensagem) => del(`/chats/${idChat}/mensagens/${idMensagem}`),
   lida: (id, ate) => post(`/chats/${id}/lida`, { ate }),
 }
 

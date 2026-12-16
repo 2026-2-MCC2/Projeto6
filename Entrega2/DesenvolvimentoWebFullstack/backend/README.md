@@ -32,6 +32,14 @@ Para usar o banco compartilhado do Supabase, crie `backend/.env` com a
 `DATABASE_URL` (modelo no `.env.example`). Lembrando que a rede da faculdade
 bloqueia essa conexao.
 
+Fotos de perfil nao sao armazenadas no banco como Base64. Configure no `.env`
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_STORAGE_BUCKET`, crie
+um bucket publico (por padrao `avatars`) no Storage do Supabase e o banco
+guardara somente a URL da imagem. Sem essa configuracao, dados textuais do
+perfil continuam funcionando, mas o upload de foto retorna `503`.
+No Supabase remoto, aplique tambem `alter table usuario add column if not exists
+foto_perfil text;` no SQL Editor antes de usar a tela.
+
 ### Recriar o banco do zero
 
 Pare o `npm run dev` e, na raiz:
@@ -103,11 +111,31 @@ Se der erro dentro da funcao, tudo e desfeito (rollback).
 Todas as rotas ficam em `/api` (ex.: `POST /api/auth/login`). Tudo que pede login espera o cabecalho `Authorization: Bearer <token>`.
 
 ### Autenticacao
+
+O login tradicional continua disponivel. Para habilitar o login com Google,
+configure `GOOGLE_CLIENT_ID` no backend e `VITE_GOOGLE_CLIENT_ID` no frontend
+com o mesmo Client ID do Google Identity Services. O e-mail Google verificado
+e vinculado automaticamente a uma conta existente com o mesmo e-mail; contas
+novas entram como o perfil escolhido e completam CPF/telefone quando
+necessario.
+
+Para habilitar a recuperacao de senha, configure uma conta Gmail com senha de
+aplicativo usando `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
+`SMTP_PASS` e `SMTP_FROM`. Nunca use a senha normal da conta Gmail. Em banco
+remoto, aplique a tabela `password_reset_code` do arquivo
+`Entrega1/tabelas_bd/trocaticket.sql` antes de publicar. Se o banco remoto já
+existe, também permita `NULL` em `usuario.cpf` e `usuario.senha_hash` para
+contas criadas pelo Google.
+
 | metodo | rota | quem |
 |---|---|---|
 | POST | `/auth/cadastro` | aberto |
 | POST | `/auth/login` | aberto |
+| POST | `/auth/google` | aberto |
+| POST | `/auth/recuperar` | aberto |
+| POST | `/auth/recuperar/redefinir` | aberto |
 | GET | `/auth/eu` | logado |
+| PUT | `/auth/perfil` | logado |
 
 ### Catalogo
 | metodo | rota | quem |
@@ -196,8 +224,9 @@ validações de cada rota. Erros inesperados retornam `500`.
 |---|---|---|---|---|
 | GET | `/health` | público | 200 | 500 |
 | POST | `/auth/cadastro` | público | 201 | 400, 409 |
-| POST | `/auth/login` | público | 200 | 400, 401 |
+| POST | `/auth/login` | público | 200 | 400, 401, 429 |
 | GET | `/auth/eu` | logado | 200 | 401, 404 |
+| PUT | `/auth/perfil` | logado | 200 | 400, 401, 503 |
 | GET | `/categorias`, `/locais` | público | 200 | 500 |
 | POST | `/categorias` | adm | 201 | 400, 401, 403 |
 | POST | `/locais` | organizador, adm | 201 | 400, 401, 403 |

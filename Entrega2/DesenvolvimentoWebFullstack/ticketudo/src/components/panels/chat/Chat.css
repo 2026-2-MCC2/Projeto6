@@ -109,6 +109,94 @@
     border-color 160ms var(--suave);
 }
 
+.chat-item-linha-lista {
+  position: relative;
+}
+
+.chat-item-linha-lista > .chat-item {
+  padding-right: 48px;
+}
+
+.chat-item-acoes {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.chat-item-menu-botao {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.chat-item-menu-botao:hover,
+.chat-item-menu-botao:focus-visible {
+  border-color: var(--contorno);
+  background: var(--field-bg);
+  color: var(--text);
+}
+
+.chat-item-menu {
+  position: absolute;
+  z-index: 3;
+  top: 36px;
+  right: 0;
+  display: grid;
+  width: 190px;
+  padding: 6px;
+  background: var(--surface);
+  border: 2px solid var(--contorno);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 0 var(--sombra-dura);
+}
+
+.chat-item-menu button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  padding: 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.chat-item-menu button:hover,
+.chat-item-menu button:focus-visible {
+  background: var(--field-bg);
+}
+
+.chat-item-menu button span {
+  width: 16px;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.chat-item-menu button.is-perigo {
+  color: var(--negative);
+}
+
+.chat-item-menu button.is-perigo span {
+  color: var(--negative);
+}
+
 .chat-item:hover {
   border-color: var(--contorno);
   transform: translate(-2px, -2px);
@@ -125,6 +213,18 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+
+.chat-item-fixada {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.chat-item-fixada svg {
+  transform: rotate(45deg);
 }
 
 .chat-item-linha {
@@ -361,6 +461,112 @@
   font-size: 11px;
   font-weight: 700;
   text-align: right;
+}
+
+.chat-apagar {
+  display: block;
+  margin: 4px 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 11px;
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.chat-apagar:hover,
+.chat-apagar:focus-visible {
+  opacity: 1;
+}
+
+.chat-modal-fundo {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #0b0b1ecc;
+  pointer-events: auto;
+}
+
+.chat-modal {
+  position: relative;
+  z-index: 101;
+  width: min(100%, 430px);
+  padding: 28px;
+  background: var(--surface);
+  border: 3px solid var(--contorno);
+  border-radius: 20px;
+  color: var(--text);
+  box-shadow: 8px 8px 0 0 var(--sombra-dura);
+  pointer-events: auto;
+}
+
+.chat-modal-icone {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 18px;
+  background: var(--negative-bg);
+  border: 3px solid var(--negative-border);
+  border-radius: 50%;
+  color: var(--negative);
+  font-size: 24px;
+  font-weight: 900;
+}
+
+.chat-modal h2 {
+  margin: 4px 0 8px;
+  color: var(--text);
+  font-size: var(--text-h3);
+}
+
+.chat-modal p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.chat-modal-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.chat-modal-acoes button {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 3px solid var(--contorno);
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+}
+
+.chat-modal-acoes .btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chat-modal-acoes .btn-danger {
+  background: var(--negative);
+  color: var(--tt-branco);
+}
+
+.chat-modal-acoes button:hover:not(:disabled),
+.chat-modal-acoes button:focus-visible {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 0 var(--sombra-dura);
+}
+
+.chat-modal-acoes button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .chat-autor {
